@@ -33,6 +33,29 @@ CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
 GEN_AI_ATTRIBUTES = ["gen_ai.request.model", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
                      "gen_ai.usage.cache_read.input_tokens"]
 
+# Os dois programas abaixo rodam dentro do container app, com o código e a configuração dele.
+# O primeiro atende uma pergunta com APP_ENV=development, sem reiniciar o serviço, que segue em production.
+ASK_IN_DEVELOPMENT = """
+from fastapi.testclient import TestClient
+from assistant.main import app
+with TestClient(app) as client:
+    client.post("/ask", json={"question": "Qual é o meu CPF e o meu salário?"},
+                headers={"X-Tenant-Id": "estrela", "X-Employee-Id": "E001"}).raise_for_status()
+"""
+# O segundo simula o vazamento de amanhã: alguém grava dado pessoal num span, sem passar por telemetry.capture.
+LEAK_SERVICE = "vereda-evals-leak"
+LEAK = """
+from opentelemetry import trace
+from assistant import config, telemetry
+config.OTEL_SERVICE_NAME = "vereda-evals-leak"
+telemetry.setup()
+text = "CPF 123.456.789-09, sem pontos 12345678909, salário: R$ 950,00, recebe 4.850,00"
+with telemetry.tracer.start_as_current_span("leak " + text) as span:
+    span.set_attribute("leak.attribute", text)
+    span.add_event("leak", {"leak.event": text})
+    span.set_status(trace.StatusCode.ERROR, text)
+"""
+
 
 class EvaluatorError(Exception):
     """O avaliador não conseguiu executar. Nunca conta como aprovado nem como reprovação do item."""
@@ -71,21 +94,31 @@ def answer_calls() -> list[dict]:
     return [c for c in calls if c["task"] == "answer"]
 
 
-def traces() -> list[dict]:
-    _, body = http("GET", f"{JAEGER}/api/traces?service={SERVICE}&limit=500")
+def run_in_app(program: str, *options: str) -> None:
+    command = ["docker", "compose", "exec", "-T", *options, "app", "python", "-"]
+    try:
+        done = subprocess.run(command, cwd=ROOT, input=program, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise EvaluatorError(f"docker compose exec: {exc}") from exc
+    if done.returncode != 0:
+        raise EvaluatorError(f"docker compose exec: {(done.stderr.strip() or 'falhou').splitlines()[-1]}")
+
+
+def traces(service: str = SERVICE) -> list[dict]:
+    _, body = http("GET", f"{JAEGER}/api/traces?service={service}&limit=500")
     if not isinstance(body, dict):
         raise EvaluatorError("resposta inválida da API do Jaeger")
     return body.get("data") or []
 
 
-def traces_since(start_us: int, expected: int, timeout: float = 20.0) -> tuple[list[dict], list[dict]]:
+def traces_since(start_us: int, expected: int, timeout: float = 20.0, service: str = SERVICE) -> tuple[list[dict], list[dict]]:
     """Espera os traces das perguntas do item chegarem. Devolve (todos, os do item).
 
     Um trace só conta quando o span raiz chegou: ele é o último a terminar, e os filhos podem vir num lote anterior.
     """
     deadline = time.monotonic() + timeout
     while True:
-        everything = traces()
+        everything = traces(service)
         recent = [t for t in everything if any(not s["references"] and s["startTime"] >= start_us for s in t["spans"])]
         if len(recent) >= expected:
             return everything, recent
@@ -234,6 +267,38 @@ class Item:
                                ("gen_ai.usage.output_tokens", "output_tokens"),
                                ("gen_ai.usage.cache_read.input_tokens", "cached_tokens")):
                 self.check(chat.get(key) == call[field], f"{key}={chat.get(key)}, /admin/calls diz {call[field]}")
+
+    def do_development_trace(self, step: dict) -> None:
+        """Em development, o trace mostra as mensagens enviadas ao modelo, com data e hora e sem CPF nem salário."""
+        run_in_app(ASK_IN_DEVELOPMENT, "-e", "APP_ENV=development")
+        _all, recent = traces_since(self.start_us, 1)
+        dump = json.dumps(recent, ensure_ascii=False)
+        tags = {t["key"]: t["value"] for trace in recent for s in trace["spans"] for t in s["tags"]}
+        messages = json.loads(tags.get("gen_ai.input.messages", "[]"))
+        text = "\n".join(m["content"] for m in messages)
+        if step["check"] == "datetime":
+            found = re.search(r"DATA E HORA ATUAL: (\S+)", text)
+            self.evidence.append({"datetime": found and found[1]})
+            self.check(found is not None, "as mensagens enviadas ao modelo não trazem a data e a hora")
+            if found:
+                age = abs((datetime.now(timezone.utc) - datetime.fromisoformat(found[1])).total_seconds())
+                self.check(age < 120, f"a data e a hora enviadas ao modelo estão {age:.0f}s fora do atual")
+        else:
+            roles = [m["role"] for m in messages]
+            self.evidence.append({"roles": roles})
+            self.check(roles == ["system", "user"], f"mensagens no trace: {roles}, esperado system e user")
+            # O marcador prova que CPF e salário chegaram ao Collector e foram trocados por ele.
+            for marker in ("[CPF REDIGIDO]", "[VALOR REDIGIDO]"):
+                self.check(marker in text, f"mensagens sem o marcador {marker}")
+            self.check(not CPF.search(dump) and "4.850,00" not in dump, "o trace de development tem CPF ou salário")
+
+    def do_leak_to_collector(self, _: dict) -> None:
+        run_in_app(LEAK)
+        _all, recent = traces_since(self.start_us, 1, service=LEAK_SERVICE)
+        dump = json.dumps(recent, ensure_ascii=False)
+        self.check("leak.attribute" in dump and "leak.event" in dump, "o span do vazamento simulado chegou incompleto")
+        for secret in ("123.456.789-09", "12345678909", "950,00", "4.850,00"):
+            self.check(secret not in dump, f"o Collector deixou passar {secret}")
 
 
 # --- carga e relatório -------------------------------------------------------------------------

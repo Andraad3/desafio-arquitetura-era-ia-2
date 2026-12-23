@@ -1,0 +1,40 @@
+name: gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover tests
+
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Subir o ambiente
+        run: cp .env.example .env && docker compose up -d --build --wait
+      - name: Gate
+        run: python3 evals/gate.py
+      - name: Logs dos serviços
+        if: failure()
+        run: docker compose logs --no-color --tail=100
+      - name: Relatório
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: relatorio-da-suite
+          path: evals/reports/

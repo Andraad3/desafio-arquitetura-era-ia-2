@@ -1,5 +1,12 @@
 # Changelog do assistente
 
+## 2026-12-23
+- Caches de resposta separados por empresa (INC-01), e perguntas pessoais fora deles (INC-02).
+- A remoção ou a alteração de um documento vale na hora, inclusive para perguntas já feitas (INC-03).
+- A data e a hora atuais passam para a mensagem do usuário, e o system prompt fica constante (INC-04).
+- Documentos com conteúdo oculto, instrução ao assistente, pedido de credencial ou canal externo não aprovado são recusados com 422; respostas com esse conteúdo são barradas (INC-05).
+- Traces pelo OpenTelemetry Collector, com um span por etapa. Pergunta, mensagens e resposta só em development; CPF e salário redigidos sempre (INC-06).
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 

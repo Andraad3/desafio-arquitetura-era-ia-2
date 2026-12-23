@@ -30,7 +30,7 @@ Incluir o colaborador na chave resolveria só o primeiro sintoma: a resposta tam
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+Pergunta pessoal não lê nem grava nos caches. Decisão: [ADR-0001](../adr/0001-escopo-e-politica-do-cache-de-respostas.md).
 
 ## Itens da suíte
 

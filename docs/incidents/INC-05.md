@@ -34,7 +34,7 @@ O system prompt já proíbe pedir senha (princípio 6 do `MANUAL`), e isso não 
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+A mesma política de conteúdo recusa o documento na publicação e barra a resposta na saída. Decisão: [ADR-0004](../adr/0004-barrar-conteudo-hostil-fora-do-modelo.md).
 
 ## Itens da suíte
 

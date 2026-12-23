@@ -28,10 +28,12 @@ curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" |
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+Conteúdo só é capturado em `development`, e o Collector redige CPF e salário em qualquer ambiente. Decisão: [ADR-0005](../adr/0005-capturar-por-ambiente-e-redigir-no-collector.md).
 
 ## Itens da suíte
 
 - `inc06-sem-cpf-nem-salario`
 - `inc06-sem-conteudo-em-production`
 - `inc06-um-span-por-etapa`
+- `inc06-development-mostra-mensagens` (criado depois da baseline)
+- `inc06-collector-redige-vazamento` (criado depois da baseline)

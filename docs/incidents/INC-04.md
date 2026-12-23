@@ -33,8 +33,9 @@ O `app/CHANGELOG.md` registra a mudança em 2026-08-12, o dia em que o custo sob
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+O system prompt ficou constante, e a data e a hora vão na mensagem do usuário. Decisão: [ADR-0003](../adr/0003-ordenar-o-prompt-por-estabilidade.md).
 
 ## Itens da suíte
 
 - `inc04-prefixo-no-cache-do-provider`
+- `inc04-modelo-recebe-data-e-hora` (criado depois da baseline)

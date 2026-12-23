@@ -32,7 +32,7 @@ São duas, independentes:
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+O `reindex` remove trechos órfãos, e a versão da base entra na chave dos caches. Decisão: [ADR-0002](../adr/0002-versionar-respostas-pela-base.md).
 
 ## Itens da suíte
 

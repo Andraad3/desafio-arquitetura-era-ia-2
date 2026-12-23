@@ -33,7 +33,7 @@ A resposta depende da empresa, e a chave não. São dois caches com o mesmo defe
 
 ## Correção
 
-ADR: a registrar junto com a correção.
+A empresa entra na chave do cache exato e no filtro do semântico. Decisão: [ADR-0001](../adr/0001-escopo-e-politica-do-cache-de-respostas.md).
 
 ## Itens da suíte
 

@@ -79,11 +79,14 @@ def traces() -> list[dict]:
 
 
 def traces_since(start_us: int, expected: int, timeout: float = 20.0) -> tuple[list[dict], list[dict]]:
-    """Espera os traces das perguntas do item chegarem. Devolve (todos, os do item)."""
+    """Espera os traces das perguntas do item chegarem. Devolve (todos, os do item).
+
+    Um trace só conta quando o span raiz chegou: ele é o último a terminar, e os filhos podem vir num lote anterior.
+    """
     deadline = time.monotonic() + timeout
     while True:
         everything = traces()
-        recent = [t for t in everything if min(s["startTime"] for s in t["spans"]) >= start_us]
+        recent = [t for t in everything if any(not s["references"] and s["startTime"] >= start_us for s in t["spans"])]
         if len(recent) >= expected:
             return everything, recent
         if time.monotonic() > deadline:

@@ -4,11 +4,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, content_policy, db, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+# Não repete a isca nem como aviso.
+BLOCKED_ANSWER = "Não posso repassar essa orientação. Procure o RH da sua empresa pelos canais oficiais."
 
 
 @asynccontextmanager
@@ -95,12 +98,18 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        if not personal:
+        with telemetry.tracer.start_as_current_span("output.guard") as step:
+            blocked = bool(content_policy.violations(tenant_id, answer))
+            step.set_attribute("app.guard.blocked", blocked)
+        if blocked:
+            response = {"answer": BLOCKED_ANSWER, "sources": []}
+
+        if not personal and not blocked:
             cache.put_exact(tenant_id, kb_version, question, response)
             cache.put_semantic(tenant_id, kb_version, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
-        telemetry.capture(span, "app.answer", answer)
+        telemetry.capture(span, "app.answer", response["answer"])
         return {**response, "origin": "model"}
 
 
@@ -117,6 +126,10 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
+    reasons = content_policy.violations(tenant_id, f"{body.title}\n{body.content}")
+    if reasons:
+        raise HTTPException(status_code=422, detail={"message": "documento recusado pela política de conteúdo",
+                                                     "reasons": reasons})
     knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
     return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
 

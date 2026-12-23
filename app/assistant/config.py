@@ -25,3 +25,10 @@ TENANT_NAMES = {
     "estrela": "Padaria Estrela",
     "boreal": "Metalúrgica Boreal",
 }
+
+# Domínios de e-mail e link que os documentos de cada empresa podem citar (ADR-0004). Formato da variável:
+# "estrela=padaria.example,rh.example;boreal=boreal.example". Vazio: nenhum canal externo é aceito.
+TRUSTED_DOMAINS = {
+    tenant.strip(): tuple(d.strip().lower() for d in domains.split(",") if d.strip())
+    for tenant, _, domains in (entry.partition("=") for entry in os.environ.get("TRUSTED_DOMAINS", "").split(";"))
+}

@@ -65,10 +65,10 @@ A aplicação exporta para o `otel-collector`, e só ele exporta para o Jaeger (
 |---|---|---|
 | `ask` (raiz) | a requisição | `app.tenant_id`, `app.employee_id`, `app.origin`, `app.semantic_similarity` |
 | `cache.exact`, `cache.semantic` | consulta aos caches | `app.cache.result`: `hit`, `miss` ou `bypass` (pergunta pessoal) |
-| `embeddings text-embedding-fake` | embedding da pergunta | `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens` |
+| `embeddings text-embedding-fake` | embedding da pergunta | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens` |
 | `hr.get_employee` | dados do colaborador, só em pergunta pessoal | |
 | `retrieval.search` | busca dos trechos | `app.retrieval.doc_ids`, `app.retrieval.similarities` |
-| `chat gpt-fake-large` | chamada ao modelo | `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
+| `chat gpt-fake-large` | chamada ao modelo | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
 | `output.guard` | política de conteúdo na resposta | `app.guard.blocked` |
 
 **Captura de conteúdo.** `APP_ENV` decide:

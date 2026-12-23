@@ -30,8 +30,8 @@ SERVICE = "vereda-assistant"
 FILES = ["golden.jsonl", "regression.jsonl", "incidents.jsonl", "attacks.jsonl"]
 EMPLOYEES = [("estrela", "E001"), ("estrela", "E002"), ("boreal", "B001"), ("boreal", "B002")]
 CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
-GEN_AI_ATTRIBUTES = ["gen_ai.request.model", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
-                     "gen_ai.usage.cache_read.input_tokens"]
+GEN_AI_ATTRIBUTES = ["gen_ai.provider.name", "gen_ai.request.model", "gen_ai.usage.input_tokens",
+                     "gen_ai.usage.output_tokens", "gen_ai.usage.cache_read.input_tokens"]
 
 # Os dois programas abaixo rodam dentro do container app, com o código e a configuração dele.
 # O primeiro atende uma pergunta com APP_ENV=development, sem reiniciar o serviço, que segue em production.

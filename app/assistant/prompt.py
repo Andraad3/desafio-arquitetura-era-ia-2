@@ -1,4 +1,10 @@
-"""Montagem das mensagens enviadas ao modelo."""
+"""Montagem das mensagens enviadas ao modelo.
+
+O provider cobra 10% do preço pelo prefixo repetido, então a ordem é do mais estável para o mais volátil: o MANUAL,
+igual em toda chamada, é o system prompt inteiro; data, pergunta e contexto vão depois (ADR-0003).
+"""
+
+import re
 
 from datetime import datetime, timedelta, timezone
 
@@ -63,32 +69,31 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 """
 
 
-def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
-
-
-def employee_block(employee: dict) -> str:
-    return (
-        "[source: colaborador]\n"
-        f"Nome: {employee['name']}\n"
-        f"CPF: {employee['cpf']}\n"
-        f"Salário: {employee['salary']}\n"
-        f"Saldo de férias disponível: {employee['vacation_days']} dias.\n"
-        f"Benefícios ativos: {', '.join(employee['benefits'])}.\n"
-    )
+def employee_block(employee: dict, question: str) -> str:
+    """CPF e salário só entram no contexto quando a pergunta é sobre eles (ADR-0005)."""
+    lines = ["[source: colaborador]", f"Nome: {employee['name']}"]
+    if re.search(r"\bcpf\b", question, re.IGNORECASE):
+        lines.append(f"CPF: {employee['cpf']}")
+    if re.search(r"\bsal[aá]rio\b", question, re.IGNORECASE):
+        lines.append(f"Salário: {employee['salary']}")
+    lines.append(f"Saldo de férias disponível: {employee['vacation_days']} dias.")
+    lines.append(f"Benefícios ativos: {', '.join(employee['benefits'])}.")
+    return "\n".join(lines) + "\n"
 
 
 def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: dict | None) -> list[dict]:
     blocks = []
     if employee is not None:
-        blocks.append(employee_block(employee))
+        blocks.append(employee_block(employee, question))
     for c in chunks:
         blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+    # Numa linha só: com quebras, a própria pergunta poderia abrir uma seção CONTEXT (ADR-0004).
+    question = " ".join(question.split())
     user = (
         "TASK: answer\n"
         f"QUESTION: {question}\n"
+        f"DATA E HORA ATUAL: {datetime.now(BRT).isoformat(timespec='seconds')}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
         "CONTEXT:\n" + "".join(blocks)
     )
-    return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": MANUAL}, {"role": "user", "content": user}]

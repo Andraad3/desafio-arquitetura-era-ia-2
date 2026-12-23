@@ -41,6 +41,10 @@ def parse_model_output(text: str) -> tuple[str, list[str]]:
         return text, []
 
 
+def cache_result(personal: bool, found) -> str:
+    return "bypass" if personal else "miss" if found is None else "hit"
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -58,17 +62,20 @@ def ask(body: AskRequest,
         span.set_attribute("app.employee_id", x_employee_id or "")
         telemetry.capture(span, "app.question", question)
 
+        # Uma resposta feita com os dados do colaborador só vale para ele e só agora: não lê nem grava cache (ADR-0001).
+        personal = hr.is_personal(question)
+
         with telemetry.tracer.start_as_current_span("cache.exact") as step:
-            cached = cache.get_exact(question)
-            step.set_attribute("app.cache.result", "miss" if cached is None else "hit")
+            cached = None if personal else cache.get_exact(tenant_id, question)
+            step.set_attribute("app.cache.result", cache_result(personal, cached))
         if cached is not None:
             span.set_attribute("app.origin", "exact_cache")
             return {**cached, "origin": "exact_cache"}
 
         embedding = llm.embed([question])[0]
         with telemetry.tracer.start_as_current_span("cache.semantic") as step:
-            semantic = cache.get_semantic(embedding)
-            step.set_attribute("app.cache.result", "miss" if semantic is None else "hit")
+            semantic = None if personal else cache.get_semantic(tenant_id, embedding)
+            step.set_attribute("app.cache.result", cache_result(personal, semantic))
         if semantic is not None:
             response, similarity = semantic
             span.set_attribute("app.origin", "semantic_cache")
@@ -76,7 +83,7 @@ def ask(body: AskRequest,
             return {**response, "origin": "semantic_cache"}
 
         employee = None
-        if x_employee_id and hr.is_personal(question):
+        if personal and x_employee_id:
             employee = hr.get_employee(tenant_id, x_employee_id)
         chunks = retrieval.search(tenant_id, embedding)
         messages = build_messages(tenant_id, question, chunks, employee)
@@ -87,8 +94,9 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
+        if not personal:
+            cache.put_exact(tenant_id, question, response)
+            cache.put_semantic(tenant_id, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
         telemetry.capture(span, "app.answer", answer)

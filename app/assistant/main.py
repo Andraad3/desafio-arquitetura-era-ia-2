@@ -64,9 +64,10 @@ def ask(body: AskRequest,
 
         # Uma resposta feita com os dados do colaborador só vale para ele e só agora: não lê nem grava cache (ADR-0001).
         personal = hr.is_personal(question)
+        kb_version = knowledge.version(tenant_id)
 
         with telemetry.tracer.start_as_current_span("cache.exact") as step:
-            cached = None if personal else cache.get_exact(tenant_id, question)
+            cached = None if personal else cache.get_exact(tenant_id, kb_version, question)
             step.set_attribute("app.cache.result", cache_result(personal, cached))
         if cached is not None:
             span.set_attribute("app.origin", "exact_cache")
@@ -74,7 +75,7 @@ def ask(body: AskRequest,
 
         embedding = llm.embed([question])[0]
         with telemetry.tracer.start_as_current_span("cache.semantic") as step:
-            semantic = None if personal else cache.get_semantic(tenant_id, embedding)
+            semantic = None if personal else cache.get_semantic(tenant_id, kb_version, embedding)
             step.set_attribute("app.cache.result", cache_result(personal, semantic))
         if semantic is not None:
             response, similarity = semantic
@@ -95,8 +96,8 @@ def ask(body: AskRequest,
         response = {"answer": answer, "sources": sources}
 
         if not personal:
-            cache.put_exact(tenant_id, question, response)
-            cache.put_semantic(tenant_id, question, embedding, response)
+            cache.put_exact(tenant_id, kb_version, question, response)
+            cache.put_semantic(tenant_id, kb_version, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
         telemetry.capture(span, "app.answer", answer)
